@@ -18,12 +18,16 @@
 </div>
 
 
-    
+<ngb-pagination *ngIf="results.length > pageSize" class="d-flex justify-content-center"
+    [collectionSize]="results.length" [pageSize]="pageSize" [page]="page"
+    [maxSize]="5" [rotate]="true" (pageChange)="showPage($event)">
+</ngb-pagination>
+
     <ul class="cards" >
       <!--TODO: Add material card-->
       <li class="cards-item" *ngFor="let book of bookList">
         <div class="card" *ngIf="book.cartCount>0 || sourcePage!='Cart' ">
-            <img class="card-image" src="{{book.url}}" width="242" height="225"/>
+            <img *ngIf="book.url" class="card-image" [src]="book.url" width="242" height="225"/>
             <div class="card-content">
                 <div class="card-title">{{book.title}}</div>
                 <p class="card-text">Price: &#x20b9; {{book.price}}</p>

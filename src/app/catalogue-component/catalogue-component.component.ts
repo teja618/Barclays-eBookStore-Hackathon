@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Component, Input, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
-import {LazyForDirective} from '../lazy-for.directive'
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { StorageServiceService } from '../storage-service.service';
 import { LoadingController } from '@ionic/angular';
 
@@ -16,9 +17,10 @@ export class CatalogueComponent implements OnInit {
   loading: boolean = true;
   bookList:any[]=[];
   cartList:any[]=[];
-  searchValue:string;
-  imageList: any[]=[];
-  tempList: any[]=[];
+  readonly pageSize = 100;
+  page = 1;
+  results: any[] = [];
+  private catalogue: any[] = [];
   cartTotal: number=0;
   constructor(private loadingController:LoadingController,private http:HttpClient,private storageService:StorageServiceService,private router:Router) { }
 
@@ -35,50 +37,40 @@ export class CatalogueComponent implements OnInit {
       this.storageService.setCartValue(this.cartTotal);
       this.loading=false;
     }else{
-      this.getImageList();
       this.getBooks();
     }
- 
-    
   }
 
-   getImageList() {
-    this.http.get('https://s3-ap-southeast-1.amazonaws.com/he-public-data/bookimage816b123.json').subscribe((res:any)=>{
-      this.imageList=res;
-    })
+  getBooks() {
+    const base = 'https://s3-ap-southeast-1.amazonaws.com/he-public-data/';
+    forkJoin({
+      books: this.http.get<any[]>(base + 'books8f8fe52.json'),
+      images: this.http.get<{ Image: string }[]>(base + 'bookimage816b123.json').pipe(
+        catchError(() => of([]))
+      )
+    }).subscribe(({ books, images }) => {
+      this.catalogue = books.map(book => ({
+        ...book,
+        url: images[Math.floor(Math.random() * images.length)]?.Image,
+        cartCount: 0
+      }));
+      this.storageService.setBookList(this.catalogue);
+      this.search('');
+      this.loading = false;
+    });
   }
 
-   getBooks() {
-    this.http.get('https://s3-ap-southeast-1.amazonaws.com/he-public-data/books8f8fe52.json').subscribe((res:any)=>{
-      this.tempList=res;
-      for(let i=0;i<100;i++){
-        this.bookList[i]=this.tempList[i];
-        this.bookList[i].url=this.getRandomImage().Image;
-        this.bookList[i].cartCount=0;
-      }
-      this.tempList=[...this.bookList];
-      this.storageService.setBookList(this.tempList);
-     
-    })
-    this.loading=false;
+  search(title: string) {
+    this.results = title.trim()
+      ? this.catalogue.filter(book => book.title.includes(title))
+      : this.catalogue;
+    this.showPage(1);
   }
 
-  getRandomImage(){
-    let r = Math.floor(Math.random() * this.imageList.length) ;
-    return this.imageList[r];
-  }
-
-  search(title:string){
-    if(title.trim().length>0){
-      //filter the list
-      this.bookList=this.tempList.filter((x)=>{
-        let ret=x.title;
-        return (ret.indexOf(title)!=-1)
-      })
-    }else{
-      //clear the filters
-      this.bookList=this.tempList;
-    }
+  showPage(page: number) {
+    this.page = page;
+    const start = (page - 1) * this.pageSize;
+    this.bookList = this.results.slice(start, start + this.pageSize);
   }
 
   addToCart(book:any){
